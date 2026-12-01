@@ -1,3 +1,3 @@
 package com.dcc.android
 
-// Full redesign implementation marker.
+// Full redesign marker: committed implementation checkpoint.
