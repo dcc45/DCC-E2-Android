@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,8 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.ExoPlayer
 
-private val ListenNavy = Color(0xFF102A43)
-private val ListenBlue = Color(0xFF246BFD)
+private val ListenNavy = Color(0xFF10243A)
 private val ListenMuted = Color(0xFF68788B)
 private val ListenBorder = Color(0xFFE5EBF2)
 
@@ -58,135 +59,73 @@ fun ListenScreen(
     onErrorDismiss: () -> Unit
 ) {
     var protocol by remember { mutableStateOf(if (urlInput.startsWith("https://", true)) "HTTPS" else "HTTP") }
-    var receiverIp by remember { mutableStateOf("") }
-    var streamPort by remember { mutableStateOf("8001") }
-    var streamPath by remember { mutableStateOf("/audio") }
+    var hostAndPath by remember { mutableStateOf(urlInput.removePrefix("http://").removePrefix("https://")) }
 
-    fun updateUrl(ip: String = receiverIp, port: String = streamPort, path: String = streamPath, scheme: String = protocol) {
-        receiverIp = ip
-        streamPort = port
-        streamPath = path
+    fun updateUrl(value: String, scheme: String = protocol) {
+        hostAndPath = value.removePrefix("http://").removePrefix("https://")
         protocol = scheme
-        val cleanPath = path.trim().let { if (it.isBlank()) "/audio" else if (it.startsWith("/")) it else "/$it" }
-        val parsedPort = port.toIntOrNull()
-        onUrlChange(if (ip.isBlank() || parsedPort !in 1..65535) "" else "${scheme.lowercase()}://${ip.trim()}:$parsedPort$cleanPath")
+        onUrlChange(if (hostAndPath.isBlank()) "" else "${scheme.lowercase()}://${hostAndPath.trim()}")
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Listen mode", style = MaterialTheme.typography.headlineSmall, color = ListenNavy, fontWeight = FontWeight.Bold)
-            Text("Play Dreambox radio or audio streams without video.", color = ListenMuted)
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("AUDIO PLAYER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text("Listen mode", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold)
+            Text("Enjoy radio and audio streams without the video.", color = ListenMuted)
         }
-
         Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = ListenNavy)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().height(220.dp),
+                modifier = Modifier.fillMaxWidth().height(220.dp).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
             ) {
-                Box(
-                    modifier = Modifier.size(84.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Headphones, contentDescription = null, tint = Color.White, modifier = Modifier.size(42.dp))
+                Box(Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Headphones, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
                 }
-                Text(
-                    if (playing) "Listening live" else if (listenUrl.isNotBlank()) "Audio ready" else "No audio playing",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    if (listenUrl.isBlank()) "Enter receiver IP, port, and stream path" else listenUrl,
-                    color = Color.White.copy(alpha = 0.72f),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1
-                )
+                Text(if (playing) "On air" else if (listenUrl.isNotBlank()) "Ready when you are" else "Tune in", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(if (listenUrl.isBlank()) "Add your receiver stream address below" else listenUrl, color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
         }
-
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Button(onClick = onToggle, modifier = Modifier.weight(1f), enabled = listenUrl.isNotBlank()) {
-                Text(if (playing) "Pause" else "Play")
+                Icon(Icons.Default.PlayArrow, contentDescription = null); Text(if (playing) "Pause" else "Play")
             }
             OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f), enabled = listenUrl.isNotBlank()) {
-                Text("Stop")
+                Icon(Icons.Default.Stop, contentDescription = null); Text("Stop")
             }
         }
-
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, ListenBorder)
+            modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, ListenBorder)
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Audio stream address", color = ListenNavy, fontWeight = FontWeight.Bold)
-                Text("Protocol", color = ListenMuted, style = MaterialTheme.typography.labelMedium)
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Text("Stream address", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("Choose a protocol, then enter the receiver host, port, and (if needed) service path.", color = ListenMuted, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(
-                        selected = protocol == "HTTP",
-                        onClick = { updateUrl(scheme = "HTTP") },
-                        label = { Text("HTTP") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = protocol == "HTTPS",
-                        onClick = { updateUrl(scheme = "HTTPS") },
-                        label = { Text("HTTPS") },
-                        modifier = Modifier.weight(1f)
-                    )
+                    FilterChip(selected = protocol == "HTTP", onClick = { updateUrl(hostAndPath, "HTTP") }, label = { Text("HTTP") }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = protocol == "HTTPS", onClick = { updateUrl(hostAndPath, "HTTPS") }, label = { Text("HTTPS") }, modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(
-                    value = receiverIp,
-                    onValueChange = { updateUrl(ip = it.trim()) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Receiver IP or hostname") },
-                    placeholder = { Text("192.168.1.104") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    shape = RoundedCornerShape(14.dp)
+                    value = hostAndPath,
+                    onValueChange = { updateUrl(it.trim()) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Host:port/path") },
+                    placeholder = { Text("192.168.1.104:8001/") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = RoundedCornerShape(14.dp)
                 )
-                OutlinedTextField(
-                    value = streamPort,
-                    onValueChange = { updateUrl(port = it.filter(Char::isDigit).take(5)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Audio stream port") },
-                    placeholder = { Text("8001") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                OutlinedTextField(
-                    value = streamPath,
-                    onValueChange = { updateUrl(path = it) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Audio stream path") },
-                    placeholder = { Text("/audio") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                Text(
-                    if (urlInput.isNotBlank()) "Stream URL: $urlInput" else "Enter the receiver address, port, and audio path.",
-                    color = ListenMuted,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Button(onClick = onPlay, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), enabled = urlInput.isNotBlank()) {
-                    Text(if (listenUrl.isBlank()) "Start listening" else "Listen to this stream")
+                Text("For Enigma2, port 8001 is common. A service-reference URL may be required by your receiver.", color = ListenMuted, style = MaterialTheme.typography.bodySmall)
+                Button(onClick = onPlay, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp), enabled = urlInput.isNotBlank()) {
+                    Text(if (listenUrl.isBlank()) "Start listening" else "Play this audio stream")
                 }
-                Text("Typical Enigma2 audio streaming port: 8001.", color = ListenMuted, style = MaterialTheme.typography.bodySmall)
             }
         }
-
         error?.let {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1F0))) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1F0)), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(it, color = Color(0xFF9C2F26), modifier = Modifier.weight(1f))
-                    TextButton(onClick = onErrorDismiss) { Text("OK") }
+                    TextButton(onClick = onErrorDismiss) { Text("Dismiss") }
                 }
             }
         }
