@@ -47,28 +47,23 @@ fun ReceiverMaintenanceCards(receiverIp: String, username: String, password: Str
     var ftpPort by remember { mutableStateOf("21") }
     var ftpStatus by remember { mutableStateOf("FTP not tested") }
     var ftpBusy by remember { mutableStateOf(false) }
-
     var signalStatus by remember { mutableStateOf("Signal meter not queried") }
     var signalBusy by remember { mutableStateOf(false) }
-
     var screenshotStatus by remember { mutableStateOf("No screenshot captured") }
     var screenshotBusy by remember { mutableStateOf(false) }
 
     Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("FTP", fontWeight = FontWeight.Bold)
+            Text("FTP connection", fontWeight = FontWeight.Bold)
             OutlinedTextField(value = ftpPort, onValueChange = { ftpPort = it.filter(Char::isDigit).take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("FTP port") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(enabled = !ftpBusy && receiverIp.isNotBlank(), onClick = {
-                    ftpBusy = true; ftpStatus = "Connecting…"
-                    scope.launch {
-                        ftpStatus = withContext(Dispatchers.IO) {
-                            testFtp(receiverIp, ftpPort.toIntOrNull() ?: 21, username, password)
-                        }
-                        ftpBusy = false
-                    }
-                }, modifier = Modifier.weight(1f)) { Text(if (ftpBusy) "Testing…" else "Test & list /tmp") }
-            }
+            Button(enabled = !ftpBusy && receiverIp.isNotBlank(), onClick = {
+                ftpBusy = true
+                ftpStatus = "Connecting…"
+                scope.launch {
+                    ftpStatus = withContext(Dispatchers.IO) { testFtp(receiverIp, ftpPort.toIntOrNull() ?: 21, username, password) }
+                    ftpBusy = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (ftpBusy) "Testing…" else "Test FTP connection") }
             Text(ftpStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -77,11 +72,10 @@ fun ReceiverMaintenanceCards(receiverIp: String, username: String, password: Str
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Screenshot", fontWeight = FontWeight.Bold)
             Button(enabled = !screenshotBusy && receiverIp.isNotBlank(), onClick = {
-                screenshotBusy = true; screenshotStatus = "Capturing…"
+                screenshotBusy = true
+                screenshotStatus = "Capturing…"
                 scope.launch {
-                    screenshotStatus = withContext(Dispatchers.IO) {
-                        captureScreenshot(context, receiverIp, username, password)
-                    }
+                    screenshotStatus = withContext(Dispatchers.IO) { captureScreenshot(context, receiverIp, username, password) }
                     screenshotBusy = false
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (screenshotBusy) "Capturing…" else "Capture receiver screen") }
@@ -93,17 +87,19 @@ fun ReceiverMaintenanceCards(receiverIp: String, username: String, password: Str
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Signal meter", fontWeight = FontWeight.Bold)
             OutlinedButton(enabled = !signalBusy && receiverIp.isNotBlank(), onClick = {
-                signalBusy = true; signalStatus = "Reading tuner…"
+                signalBusy = true
+                signalStatus = "Reading tuner…"
                 scope.launch {
-                    signalStatus = withContext(Dispatchers.IO) {
-                        readSignal(receiverIp, username, password)
-                    }
+                    signalStatus = withContext(Dispatchers.IO) { readSignal(receiverIp, username, password) }
                     signalBusy = false
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (signalBusy) "Reading…" else "Read signal") }
             Text(signalStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+
+    // This card is included in ToolsScreen through ReceiverMaintenanceCards.
+    FtpFileManagerCard(receiverIp, username, password)
 }
 
 private fun cleanHost(host: String): String = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
@@ -132,8 +128,7 @@ private fun testFtp(host: String, port: Int, username: String, password: String)
 
 private fun captureScreenshot(context: android.content.Context, host: String, username: String, password: String): String {
     if (host.isBlank()) return "Configure a receiver in Settings"
-    val clean = cleanHost(host)
-    val url = URL("http://$clean:80/grab?format=jpg")
+    val url = URL("http://${cleanHost(host)}:80/grab?format=jpg")
     val connection = (url.openConnection() as HttpURLConnection).apply {
         connectTimeout = 10000
         readTimeout = 15000
@@ -147,7 +142,6 @@ private fun captureScreenshot(context: android.content.Context, host: String, us
         if (code !in 200..299) throw java.io.IOException("Receiver returned HTTP $code")
         val bytes = connection.inputStream.use { it.readBytes() }
         if (bytes.isEmpty()) throw java.io.IOException("Receiver returned an empty screenshot")
-
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "dreambox_$stamp.jpg")
@@ -176,8 +170,7 @@ private fun captureScreenshot(context: android.content.Context, host: String, us
 
 private fun readSignal(host: String, username: String, password: String): String {
     if (host.isBlank()) return "Configure a receiver in Settings"
-    val url = URL("http://${cleanHost(host)}:80/web/signal")
-    val connection = (url.openConnection() as HttpURLConnection).apply {
+    val connection = (URL("http://${cleanHost(host)}:80/web/signal").openConnection() as HttpURLConnection).apply {
         connectTimeout = 7000
         readTimeout = 10000
         if (username.isNotBlank()) {
