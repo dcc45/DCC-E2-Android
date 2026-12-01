@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -22,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
-import org.apache.commons.net.ftp.FTPFile
 import java.io.IOException
-import java.net.URI
 
 private data class RemoteFile(val name: String, val directory: Boolean, val size: Long)
 
@@ -55,7 +51,6 @@ fun FtpFileManagerCard(receiverIp: String, username: String, password: String) {
     var entries by remember { mutableStateOf<List<RemoteFile>>(emptyList()) }
     var status by remember { mutableStateOf("Connect to browse receiver files") }
     var busy by remember { mutableStateOf(false) }
-    var deleteTarget by remember { mutableStateOf<String?>(null) }
 
     fun runFtp(action: suspend () -> String) {
         if (busy) return
@@ -87,7 +82,9 @@ fun FtpFileManagerCard(receiverIp: String, username: String, password: String) {
                 ?: uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin"
             runFtp {
                 val success = ftpSession(host, ftpPort, username, password) { ftp ->
-                    ftp.changeWorkingDirectory(normalizeRemotePath(remotePath))
+                    if (!ftp.changeWorkingDirectory(normalizeRemotePath(remotePath))) {
+                        throw IOException("Could not open remote directory $remotePath")
+                    }
                     context.contentResolver.openInputStream(uri)?.use { ftp.storeFile(name, it) }
                         ?: throw IOException("Could not read the selected file")
                 }
@@ -120,18 +117,16 @@ fun FtpFileManagerCard(receiverIp: String, username: String, password: String) {
                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text((if (entry.directory) "📁 " else "📄 ") + entry.name, fontWeight = FontWeight.Medium)
                             if (!entry.directory) Text(formatFileSize(entry.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (entry.directory) {
-                                    OutlinedButton(enabled = !busy, onClick = { refresh(joinRemotePath(remotePath, entry.name)) }) { Text("Open") }
-                                } else {
-                                    OutlinedButton(enabled = !busy, onClick = {
-                                        val sourcePath = joinRemotePath(remotePath, entry.name)
-                                        runFtp {
-                                            val saved = downloadFtpFile(context, host, ftpPort, username, password, sourcePath, entry.name)
-                                            "Downloaded ${entry.name} to Downloads/$saved"
-                                        }
-                                    }) { Text("Download") }
-                                }
+                            if (entry.directory) {
+                                OutlinedButton(enabled = !busy, onClick = { refresh(joinRemotePath(remotePath, entry.name)) }) { Text("Open") }
+                            } else {
+                                OutlinedButton(enabled = !busy, onClick = {
+                                    val sourcePath = joinRemotePath(remotePath, entry.name)
+                                    runFtp {
+                                        val saved = downloadFtpFile(context, host, ftpPort, username, password, sourcePath, entry.name)
+                                        "Downloaded ${entry.name} to Downloads/DCC/$saved"
+                                    }
+                                }) { Text("Download") }
                             }
                         }
                     }
@@ -144,7 +139,11 @@ fun FtpFileManagerCard(receiverIp: String, username: String, password: String) {
 private fun normalizeRemotePath(path: String): String {
     val segments = path.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." }
     val normalized = ArrayDeque<String>()
-    segments.forEach { segment -> if (segment == "..") { if (normalized.isNotEmpty()) normalized.removeLast() } else normalized.addLast(segment) }
+    segments.forEach { segment ->
+        if (segment == "..") {
+            if (normalized.isNotEmpty()) normalized.removeLast()
+        } else normalized.addLast(segment)
+    }
     return "/" + normalized.joinToString("/")
 }
 
@@ -183,14 +182,10 @@ private fun downloadFtpFile(context: android.content.Context, host: String, port
         ?: throw IOException("Could not create a file in Downloads/DCC")
     try {
         val output = context.contentResolver.openOutputStream(uri) ?: throw IOException("Could not open the download file")
-        val received = ftpSession(host, port, username, password) { ftp ->
-            output.use { stream ->
-                val ok = ftp.retrieveFile(remotePath, stream)
-                if (!ok) throw IOException("Receiver could not read $remotePath: ${ftp.replyString.trim()}")
-            }
-            ftp.positiveCompletion
+        val received = ftpSession<Boolean>(host, port, username, password) { ftp ->
+            output.use { stream -> ftp.retrieveFile(remotePath, stream) }
         }
-        if (!received) throw IOException("FTP transfer did not complete successfully")
+        if (!received) throw IOException("FTP transfer failed: receiver could not read $remotePath")
         values.clear()
         values.put(MediaStore.Downloads.IS_PENDING, 0)
         context.contentResolver.update(uri, values, null, null)
