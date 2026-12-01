@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.SettingsInputAntenna
@@ -46,6 +45,12 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun ToolsScreen(language: AppLanguage, receiverIp: String, username: String, password: String) {
+    var showSignalMeter by remember { mutableStateOf(false) }
+    if (showSignalMeter) {
+        SignalMeterScreen(receiverIp, username, password, onBack = { showSignalMeter = false })
+        return
+    }
+
     var status by remember(receiverIp) { mutableStateOf(if (receiverIp.isBlank()) "Add receiver address in Settings" else "Ready · $receiverIp") }
     var busy by remember { mutableStateOf(false) }
     var textInput by remember { mutableStateOf("") }
@@ -82,6 +87,13 @@ fun ToolsScreen(language: AppLanguage, receiverIp: String, username: String, pas
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Receiver tools", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("A redesigned remote and quick access to receiver actions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Signal meter", fontWeight = FontWeight.Bold)
+                Text("Satellite and transponder details with live tuner SNR, AGC, and BER readings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { showSignalMeter = true }, enabled = receiverIp.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Open signal meter") }
+            }
         }
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

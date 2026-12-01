@@ -7,7 +7,7 @@ This Android project provides the redesigned Jetpack Compose interface for Enigm
 - Telnet command console
 - FTP connection test and `/tmp` listing
 - Receiver screenshot capture saved to `Pictures/DCC`
-- Enigma2 signal/SNR/AGC/BER meter
+- Standalone signal meter with satellite and transponder reference selection, live SNR, AGC, and BER readings
 - Remote control, text input, PVR, bouquets, SoftCam, live video, and audio
 
-FTP, Telnet, screenshot, and signal features require the corresponding services/API endpoints to be enabled and reachable on the configured receiver.
+The signal meter reads the receiver's current tuner values through the Enigma2 Web Interface. Satellite/transponder fields are reference selections; standard WebInterface endpoints cannot tune an arbitrary transponder. FTP, Telnet, screenshot, and signal features require the corresponding services/API endpoints to be enabled and reachable on the configured receiver.
