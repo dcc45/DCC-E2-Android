@@ -11,14 +11,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -131,7 +128,7 @@ private fun DccApp() {
     fun startPlayback(kind: String, raw: String) {
         val candidate = raw.trim()
         val uri = runCatching { Uri.parse(candidate) }.getOrNull()
-        if (uri == null || !uri.scheme.equals("http", true) && !uri.scheme.equals("https", true) || uri.host.isNullOrBlank()) {
+        if (uri == null || (!uri.scheme.equals("http", true) && !uri.scheme.equals("https", true)) || uri.host.isNullOrBlank()) {
             error = "Enter a complete HTTP or HTTPS stream URL, including receiver address and port."
             return
         }
@@ -149,7 +146,9 @@ private fun DccApp() {
     if (fullscreen) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             PlayerSurface(player, Modifier.fillMaxSize(), AspectRatioFrameLayout.RESIZE_MODE_FIT)
-            Text("×", color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(24.dp))
+            Box(Modifier.fillMaxSize().padding(18.dp), contentAlignment = Alignment.TopEnd) {
+                OutlinedButton(onClick = { fullscreen = false }) { Text("Short screen", color = Color.White) }
+            }
         }
     } else {
         val labels = listOf("Home", "Devices", "Video", "Tools", "Settings", "PVR", "Listen")
@@ -175,7 +174,7 @@ private fun DccApp() {
                     Card(colors = CardDefaults.cardColors(containerColor = DccInk), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(if (playing) "●" else "Ⅱ", color = Color.White)
-                            Column(Modifier.weight(1f)) { Text("${if (activeKind == "audio") "Listening" else "Live stream"} · ${if (playing) "Playing" else "Paused"}", color = Color.White, fontWeight = FontWeight.Bold); Text(activeUrl, color = Color.White.copy(.7f), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                            Column(Modifier.weight(1f)) { Text("${if (activeKind == "audio") "Listening" else "Live stream"} · ${if (playing) "Playing" else "Paused"}", color = Color.White) }
                             OutlinedButton(onClick = { page = if (activeKind == "audio") 6 else 2 }) { Text("Open") }
                         }
                     }
@@ -183,7 +182,7 @@ private fun DccApp() {
                 when (page) {
                     0 -> HomeDashboard(receiverIp, onVideo = { page = 2 }, onAudio = { page = 6 }, onTools = { page = 3 }, onSettings = { page = 4 })
                     1 -> DevicesScreen(receiverIp)
-                    2 -> VideoPage(videoUrl, { videoUrl = it }, activeUrl.takeIf { activeKind == "video" } ?: "", playing, error, { error = null }, { startPlayback("video", videoUrl) }, { if (playing) player.pause() else player.play() }, { fullscreen = true })
+                    2 -> VideoPage(videoUrl, { videoUrl = it }, activeUrl.takeIf { activeKind == "video" } ?: "", playing, error, { error = null }, { startPlayback("video", videoUrl) }, { if (playing) player.pause() else player.play() }, { fullscreen = true }, { fullscreen = false })
                     3 -> ToolsScreen(AppLanguage.ENGLISH, receiverIp, username, password)
                     4 -> SettingsPage(receiverIp, { receiverIp = it }, username, { username = it }, password, { password = it }, savedMessage, {
                         receiverIp = receiverIp.trim(); username = username.trim()
@@ -193,7 +192,7 @@ private fun DccApp() {
                         savedMessage = "Receiver settings saved on this device."
                     }, context, prefs)
                     5 -> PvrScreen(receiverIp, username, password)
-                    6 -> ListenScreen(receiverIp, audioUrl, { audioUrl = it }, activeUrl.takeIf { activeKind == "audio" } ?: "", playing, error, { error = null }, { startPlayback("audio", audioUrl) }, { if (playing) player.pause() else player.play() }, { player.stop(); activeUrl = ""; activeKind = ""; playing = false })
+                    6 -> ListenScreen(receiverIp, audioUrl, { audioUrl = it }, activeUrl.takeIf { activeKind == "audio" } ?: "", playing, error, { error = null }, { startPlayback("audio", audioUrl) }, { if (playing) player.pause() else player.play() }, { player.stop(); activeUrl = "" })
                 }
             }
         }
@@ -224,7 +223,7 @@ private fun HomeDashboard(receiverIp: String, onVideo: () -> Unit, onAudio: () -
 }
 
 @Composable
-private fun DashboardTile(title: String, subtitle: String, action: () -> Unit, modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun DashboardTile(title: String, subtitle: String, action: () -> Unit, modifier: Modifier, icon: ImageVector) {
     Card(onClick = action, modifier = modifier, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(42.dp).clip(CircleShape).background(DccAccent.copy(alpha = .13f)), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = DccAccent) }
@@ -235,13 +234,21 @@ private fun DashboardTile(title: String, subtitle: String, action: () -> Unit, m
 }
 
 @Composable
-private fun VideoPage(url: String, onUrl: (String) -> Unit, activeUrl: String, playing: Boolean, error: String?, dismissError: () -> Unit, play: () -> Unit, toggle: () -> Unit, fullscreen: () -> Unit) {
+private fun VideoPage(url: String, onUrl: (String) -> Unit, activeUrl: String, playing: Boolean, error: String?, dismissError: () -> Unit, play: () -> Unit, toggle: () -> Unit, fullscreen: () -> Unit, shortScreen: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Live video", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         if (activeUrl.isNotBlank()) {
             Text("Playing stream: $activeUrl", color = DccSubtle)
-            Button(onClick = toggle, modifier = Modifier.fillMaxWidth()) { Text(if (playing) "Pause stream" else "Resume stream") }
-            OutlinedButton(onClick = fullscreen, modifier = Modifier.fillMaxWidth()) { Text("Full screen") }
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PlayerSurfacePlaceholder()
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = toggle, modifier = Modifier.weight(1f)) { Text(if (playing) "Pause" else "Resume") }
+                        OutlinedButton(onClick = shortScreen, modifier = Modifier.weight(1f)) { Text("Short screen") }
+                        OutlinedButton(onClick = fullscreen, modifier = Modifier.weight(1f)) { Text("Full screen") }
+                    }
+                }
+            }
         }
         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,6 +259,13 @@ private fun VideoPage(url: String, onUrl: (String) -> Unit, activeUrl: String, p
             }
         }
         PlaybackError(error, dismissError)
+    }
+}
+
+@Composable
+private fun PlayerSurfacePlaceholder() {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text("Live receiver view", color = DccSubtle)
     }
 }
 
@@ -282,14 +296,13 @@ private fun ListenScreen(receiverIp: String, url: String, onUrl: (String) -> Uni
             Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Default.Headphones, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
                 Text(if (activeUrl.isBlank()) "Audio stream ready" else if (playing) "Listening live" else "Audio paused", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(if (activeUrl.isBlank()) "Audio and radio streams from your receiver" else activeUrl, color = Color.White.copy(.7f), style = MaterialTheme.typography.bodySmall)
             }
         }
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Audio source", fontWeight = FontWeight.Bold)
-                OutlinedTextField(url, onUrl, modifier = Modifier.fillMaxWidth(), label = { Text("Audio stream URL") }, placeholder = { Text(if (receiverIp.isBlank()) "http://receiver:8001/" else "http://$receiverIp:8001/" ) }, singleLine = true)
-                Text("Enter the receiver's actual audio service URL. The player uses the saved receiver login when the stream requests authentication.", style = MaterialTheme.typography.bodySmall, color = DccSubtle)
+                OutlinedTextField(url, onUrl, modifier = Modifier.fillMaxWidth(), label = { Text("Audio stream URL") }, placeholder = { Text("http://receiver:8001/") }, singleLine = true)
+                Text("Enter the receiver's actual audio service URL.", style = MaterialTheme.typography.bodySmall, color = DccSubtle)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = play, modifier = Modifier.weight(1f)) { Text("Start listening") }
                     OutlinedButton(onClick = toggle, modifier = Modifier.weight(1f), enabled = activeUrl.isNotBlank()) { Text(if (playing) "Pause" else "Resume") }
@@ -304,7 +317,7 @@ private fun ListenScreen(receiverIp: String, url: String, onUrl: (String) -> Uni
 @Composable
 private fun PlaybackError(message: String?, dismiss: () -> Unit) {
     if (message != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(message, color = MaterialTheme.colorScheme.onErrorContainer)
             OutlinedButton(onClick = dismiss) { Text("Dismiss") }
         }
@@ -314,5 +327,5 @@ private fun PlaybackError(message: String?, dismiss: () -> Unit) {
 @Composable
 private fun PlayerSurface(player: ExoPlayer, modifier: Modifier, resize: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT) {
     val context = LocalContext.current
-    AndroidView(modifier = modifier.background(Color.Black), factory = { PlayerView(context).apply { this.player = player; useController = true; resizeMode = resize; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) } }, update = { it.player = player; it.resizeMode = resize })
+    AndroidView(modifier = modifier.background(Color.Black), factory = { PlayerView(context).apply { this.player = player; useController = true; resizeMode = resize } })
 }
