@@ -42,14 +42,14 @@ fun ListenModeScreen(
             Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Default.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(if (activeUrl.isBlank()) "Ready to listen" else if (playing) "Listening live" else "Audio paused", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(activeUrl.ifBlank { "Choose an audio service URL below" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(activeUrl.ifBlank { "Choose an Enigma2 audio stream below" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Audio source", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = url, onValueChange = onUrlChange, modifier = Modifier.fillMaxWidth(), label = { Text("Full HTTP(S) stream URL") }, placeholder = { Text(if (receiverIp.isBlank()) "http://receiver:8001/<service-reference>" else "http://$receiverIp:8001/<service-reference>") }, singleLine = true)
-                Text("Use a service stream address supplied by your receiver. A generic /audio path is not supported on all Enigma2 images.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = url, onValueChange = onUrlChange, modifier = Modifier.fillMaxWidth(), label = { Text("Enigma2 Web Interface stream URL") }, placeholder = { Text(if (receiverIp.isBlank()) "http://receiver:80/web/streamcurrent.m3u" else "http://$receiverIp:80/web/streamcurrent.m3u") }, singleLine = true)
+                Text("Uses Enigma2 Web Interface port 80 to resolve the current radio/audio service.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = onPlay, enabled = url.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Start") }
                     OutlinedButton(onClick = onToggle, enabled = activeUrl.isNotBlank(), modifier = Modifier.weight(1f)) { Text(if (playing) "Pause" else "Resume") }
