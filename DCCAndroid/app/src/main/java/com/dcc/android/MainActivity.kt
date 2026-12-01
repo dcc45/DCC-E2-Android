@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -298,7 +297,7 @@ private fun VideoPage(
                 OutlinedTextField(port, onPort, modifier = Modifier.fillMaxWidth(), label = { Text("Stream port") }, placeholder = { Text("8001") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(servicePath, { servicePath = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Service reference / path (optional)") }, placeholder = { Text("1:0:1:...") }, singleLine = true)
                 OutlinedButton(onClick = {
-                    val path = servicePath.trim().let { if (it.isBlank()) "/" else if (it.startsWith("/")) it else "/$it" }
+                    val path = servicePath.trim().let { if (it.isBlank()) "" else if (it.startsWith("/")) it else "/$it" }
                     onUrl("http://${receiverIp.trim()}:${port.trim()}$path")
                 }, modifier = Modifier.fillMaxWidth(), enabled = receiverIp.isNotBlank() && port.isNotBlank()) { Text("Build stream URL") }
                 OutlinedTextField(url, onUrl, modifier = Modifier.fillMaxWidth(), label = { Text("Full stream URL") }, placeholder = { Text("http://receiver:8001/<service-reference>") }, singleLine = true)
