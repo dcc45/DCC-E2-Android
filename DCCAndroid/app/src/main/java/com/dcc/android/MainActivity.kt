@@ -137,20 +137,15 @@ private fun DccApp() {
     fun startPlayback(kind: String, raw: String) {
         scope.launch {
             val candidate = try {
-                if (receiverIp.isBlank()) {
-                    throw IllegalArgumentException("Configure the receiver IP address in Settings")
-                }
+                if (receiverIp.isBlank()) throw IllegalArgumentException("Configure the receiver IP address in Settings")
                 val entered = raw.trim()
                 if (entered.isBlank() || entered == "http://$receiverIp:80/web/streamcurrent.m3u") {
                     withContext(Dispatchers.IO) { EnigmaStream.resolve(receiverIp, 80, username, password) }
-                } else {
-                    entered
-                }
+                } else entered
             } catch (e: Exception) {
                 error = e.message ?: "Could not resolve the Enigma2 stream"
                 return@launch
             }
-
             val uri = runCatching { Uri.parse(candidate) }.getOrNull()
             if (uri == null || (!uri.scheme.equals("http", true) && !uri.scheme.equals("https", true)) || uri.host.isNullOrBlank()) {
                 error = "Enter a complete HTTP or HTTPS stream URL"
@@ -180,8 +175,19 @@ private fun DccApp() {
         val icons = listOf(Icons.Default.Home, Icons.Default.Devices, Icons.Default.LiveTv, Icons.Default.Build, Icons.Default.Settings, Icons.Default.LiveTv, Icons.Default.Headphones)
         Scaffold(
             containerColor = Color.Transparent,
-            topBar = { TopAppBar(title = { Column { Text("DCC", fontWeight = FontWeight.ExtraBold); Text("Dreambox Control Center", style = MaterialTheme.typography.labelSmall, color = DccSubtle) } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)) },
-            bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface) { labels.forEachIndexed { index, label -> NavigationBarItem(selected = page == index, onClick = { page = index }, icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label, maxLines = 1) }) } }
+            topBar = {
+                TopAppBar(
+                    title = { Column { Text("DCC", fontWeight = FontWeight.ExtraBold); Text("Dreambox Control Center", style = MaterialTheme.typography.labelSmall, color = DccSubtle) } },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    labels.forEachIndexed { index, label ->
+                        NavigationBarItem(selected = page == index, onClick = { page = index }, icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label, maxLines = 1) })
+                    }
+                }
+            }
         ) { inset ->
             Column(Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (activeUrl.isNotBlank() && page != 2 && page != 6) {
@@ -234,7 +240,11 @@ private fun HomeDashboard(receiverIp: String, onVideo: () -> Unit, onAudio: () -
 @Composable
 private fun DashboardTile(title: String, subtitle: String, action: () -> Unit, modifier: Modifier, icon: ImageVector) {
     Card(onClick = action, modifier = modifier, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Box(Modifier.size(42.dp).clip(CircleShape).background(DccAccent.copy(alpha = .13f)), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = DccAccent) }; Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DccSubtle) }
+        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(DccAccent.copy(alpha = .13f)), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = DccAccent) }
+            Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DccSubtle)
+        }
     }
 }
 
@@ -276,7 +286,7 @@ private fun PlayerSurfacePlaceholder(url: String) {
     val context = LocalContext.current
     val previewPlayer = remember(url) { ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare(); playWhenReady = true } }
     DisposableEffect(previewPlayer) { onDispose { previewPlayer.release() } }
-    AndroidView(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), factory = { PlayerView(context).apply { player = previewPlayer; useController = true; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT } })
+    AndroidView(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), factory = { PlayerView(context).apply { this.player = previewPlayer; useController = true; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT } })
 }
 
 @Composable
@@ -304,7 +314,10 @@ private fun ListenScreen(receiverIp: String, url: String, onUrl: (String) -> Uni
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Listen mode", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = DccInk), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { Icon(Icons.Default.Headphones, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp)); Text(if (activeUrl.isBlank()) "Audio stream ready" else if (playing) "Listening live" else "Audio paused", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Headphones, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+                Text(if (activeUrl.isBlank()) "Audio stream ready" else if (playing) "Listening live" else "Audio paused", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
         }
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -321,7 +334,12 @@ private fun ListenScreen(receiverIp: String, url: String, onUrl: (String) -> Uni
 
 @Composable
 private fun PlaybackError(message: String?, dismiss: () -> Unit) {
-    if (message != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(16.dp)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Text(message, color = MaterialTheme.colorScheme.onErrorContainer); OutlinedButton(onClick = dismiss) { Text("Dismiss") } } }
+    if (message != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(message, color = MaterialTheme.colorScheme.onErrorContainer)
+            OutlinedButton(onClick = dismiss) { Text("Dismiss") }
+        }
+    }
 }
 
 @Composable
