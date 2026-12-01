@@ -48,8 +48,8 @@ private data class TunerReading(
 
 @Composable
 fun SignalMeterScreen(receiverIp: String, username: String, password: String, onBack: () -> Unit) {
-    var receiverHost by remember(receiverIp) { mutableStateOf(receiverIp) }
-    var webPort by remember { mutableStateOf("80") }
+    val receiverHost by remember(receiverIp) { mutableStateOf(receiverIp) }
+    val webPort = "80"
     var satellite by remember { mutableStateOf(SupportedSatellites.first()) }
     var satelliteMenu by remember { mutableStateOf(false) }
     var frequency by remember { mutableStateOf("") }
@@ -75,17 +75,18 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
                 Text("Web interface connection", fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = receiverHost,
-                    onValueChange = { receiverHost = it },
+                    onValueChange = {},
+                    readOnly = true,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Receiver IP or hostname") },
-                    placeholder = { Text("192.168.1.10") },
                     singleLine = true
                 )
                 OutlinedTextField(
                     value = webPort,
-                    onValueChange = { webPort = it.filter(Char::isDigit).take(5) },
+                    onValueChange = {},
+                    readOnly = true,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Web interface port") },
+                    label = { Text("Enigma2 Web Interface port") },
                     placeholder = { Text("80") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -103,65 +104,37 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
                     }
                 }
                 Text("Transponder", fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = frequency,
-                    onValueChange = { frequency = it.filter(Char::isDigit).take(6) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Frequency (MHz)") },
-                    placeholder = { Text("e.g. 11000") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
+                OutlinedTextField(value = frequency, onValueChange = { frequency = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth(), label = { Text("Frequency (MHz)") }, placeholder = { Text("e.g. 11000") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
                         OutlinedButton(onClick = { polarizationMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(polarization) }
                         DropdownMenu(expanded = polarizationMenu, onDismissRequest = { polarizationMenu = false }) {
-                            listOf("Horizontal", "Vertical", "Left", "Right").forEach { option ->
-                                DropdownMenuItem(text = { Text(option) }, onClick = { polarization = option; polarizationMenu = false })
-                            }
+                            listOf("Horizontal", "Vertical", "Left", "Right").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { polarization = option; polarizationMenu = false }) }
                         }
                     }
-                    OutlinedTextField(
-                        value = symbolRate,
-                        onValueChange = { symbolRate = it.filter(Char::isDigit).take(7) },
-                        modifier = Modifier.weight(1f),
-                        label = { Text("Symbol rate") },
-                        placeholder = { Text("27500") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
+                    OutlinedTextField(value = symbolRate, onValueChange = { symbolRate = it.filter(Char::isDigit).take(7) }, modifier = Modifier.weight(1f), label = { Text("Symbol rate") }, placeholder = { Text("27500") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
                 OutlinedButton(onClick = { fecMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("FEC: $fec") }
                 DropdownMenu(expanded = fecMenu, onDismissRequest = { fecMenu = false }) {
-                    listOf("Auto", "1/2", "2/3", "3/4", "5/6", "7/8", "8/9", "3/5", "4/5", "9/10").forEach { option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = { fec = option; fecMenu = false })
-                    }
+                    listOf("Auto", "1/2", "2/3", "3/4", "5/6", "7/8", "8/9", "3/5", "4/5", "9/10").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { fec = option; fecMenu = false }) }
                 }
-                Text(
-                    "These fields identify the target transponder. The standard Enigma2 Web Interface reports signal for the receiver's currently tuned service; it does not provide a portable API to tune arbitrary transponders.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("These fields identify the target transponder. The Enigma2 Web Interface on port 80 reports signal for the receiver's currently tuned service.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Live tuner readings", fontWeight = FontWeight.Bold)
-                Button(
-                    enabled = !busy && receiverHost.isNotBlank() && webPort.toIntOrNull() in 1..65535,
-                    onClick = {
-                        busy = true
-                        status = "Reading current tuner…"
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) { fetchTunerReading(receiverHost, webPort.toInt(), username, password) }
-                            reading = result.first
-                            status = result.second
-                            busy = false
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (busy) "Reading…" else "Check signal & AGC") }
+                Button(enabled = !busy && receiverHost.isNotBlank(), onClick = {
+                    busy = true
+                    status = "Reading current tuner on port 80…"
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { fetchTunerReading(receiverHost, 80, username, password) }
+                        reading = result.first
+                        status = result.second
+                        busy = false
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Reading…" else "Check signal & AGC") }
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 reading?.let { values ->
                     SignalValue("SNR", values.snrPercent?.let { "$it%" } ?: "Unavailable", values.snrPercent)
@@ -177,7 +150,7 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
 @Composable
 private fun SignalValue(label: String, value: String, progress: Int?) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, fontWeight = FontWeight.SemiBold)
         }
@@ -213,7 +186,7 @@ private fun fetchTunerReading(host: String, port: Int, username: String, passwor
         if (result.snrPercent == null && result.snrDb == null && result.agcPercent == null && result.ber == null) {
             null to "Connected, but this receiver did not return tuner readings. Check WebInterface support and that a tuner service is active."
         } else {
-            result to "Live readings for the receiver's currently tuned service. Target selected: $satelliteDescription"
+            result to "Live readings for the receiver's currently tuned service."
         }
     } catch (e: Exception) {
         null to "Could not read tuner: ${e.message ?: "receiver unavailable"}"
@@ -221,8 +194,6 @@ private fun fetchTunerReading(host: String, port: Int, username: String, passwor
         connection.disconnect()
     }
 }
-
-private const val satelliteDescription = "selected satellite/transponder (reference only)"
 
 private fun xmlTag(xml: String, tag: String): String? =
     Regex("(?is)<$tag(?:\\s[^>]*)?>(.*?)</$tag>").find(xml)?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
