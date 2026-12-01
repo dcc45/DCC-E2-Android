@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -54,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -85,7 +89,8 @@ private fun DccApp() {
     var receiverIp by remember { mutableStateOf(prefs.getString("ip", "") ?: "") }
     var username by remember { mutableStateOf(prefs.getString("user", "root") ?: "root") }
     var password by remember { mutableStateOf(prefs.getString("password", "") ?: "") }
-    var videoUrl by remember(receiverIp) { mutableStateOf(receiverIp.takeIf(String::isNotBlank)?.let { "http://$it:8001/" } ?: "") }
+    var videoPort by remember { mutableStateOf(prefs.getString("video_port", "8001") ?: "8001") }
+    var videoUrl by remember(receiverIp, videoPort) { mutableStateOf("http://${receiverIp}:$videoPort/") }
     var audioUrl by remember(receiverIp) { mutableStateOf(receiverIp.takeIf(String::isNotBlank)?.let { "http://$it:8001/" } ?: "") }
     var activeKind by remember { mutableStateOf("") }
     var activeUrl by remember { mutableStateOf("") }
@@ -182,12 +187,28 @@ private fun DccApp() {
                 when (page) {
                     0 -> HomeDashboard(receiverIp, onVideo = { page = 2 }, onAudio = { page = 6 }, onTools = { page = 3 }, onSettings = { page = 4 })
                     1 -> DevicesScreen(receiverIp)
-                    2 -> VideoPage(videoUrl, { videoUrl = it }, activeUrl.takeIf { activeKind == "video" } ?: "", playing, error, { error = null }, { startPlayback("video", videoUrl) }, { if (playing) player.pause() else player.play() }, { fullscreen = true }, { fullscreen = false })
+                    2 -> VideoPage(
+                        receiverIp = receiverIp,
+                        onReceiverIp = { receiverIp = it },
+                        port = videoPort,
+                        onPort = { videoPort = it; prefs.edit().putString("video_port", it).apply() },
+                        url = videoUrl,
+                        onUrl = { videoUrl = it },
+                        activeUrl = activeUrl.takeIf { activeKind == "video" } ?: "",
+                        playing = playing,
+                        error = error,
+                        dismissError = { error = null },
+                        play = { startPlayback("video", it) },
+                        toggle = { if (playing) player.pause() else player.play() },
+                        stop = { player.stop(); activeUrl = "" },
+                        fullscreen = { fullscreen = true },
+                        shortScreen = { fullscreen = false }
+                    )
                     3 -> ToolsScreen(AppLanguage.ENGLISH, receiverIp, username, password)
                     4 -> SettingsPage(receiverIp, { receiverIp = it }, username, { username = it }, password, { password = it }, savedMessage, {
                         receiverIp = receiverIp.trim(); username = username.trim()
-                        prefs.edit().putString("ip", receiverIp).putString("user", username).putString("password", password).apply()
-                        videoUrl = if (receiverIp.isBlank()) "" else "http://$receiverIp:8001/"
+                        prefs.edit().putString("ip", receiverIp).putString("user", username).putString("password", password).putString("video_port", videoPort).apply()
+                        videoUrl = "http://${receiverIp}:$videoPort/"
                         audioUrl = if (receiverIp.isBlank()) "" else "http://$receiverIp:8001/"
                         savedMessage = "Receiver settings saved on this device."
                     }, context, prefs)
@@ -234,16 +255,36 @@ private fun DashboardTile(title: String, subtitle: String, action: () -> Unit, m
 }
 
 @Composable
-private fun VideoPage(url: String, onUrl: (String) -> Unit, activeUrl: String, playing: Boolean, error: String?, dismissError: () -> Unit, play: () -> Unit, toggle: () -> Unit, fullscreen: () -> Unit, shortScreen: () -> Unit) {
+private fun VideoPage(
+    receiverIp: String,
+    onReceiverIp: (String) -> Unit,
+    port: String,
+    onPort: (String) -> Unit,
+    url: String,
+    onUrl: (String) -> Unit,
+    activeUrl: String,
+    playing: Boolean,
+    error: String?,
+    dismissError: () -> Unit,
+    play: (String) -> Unit,
+    toggle: () -> Unit,
+    stop: () -> Unit,
+    fullscreen: () -> Unit,
+    shortScreen: () -> Unit
+) {
+    var servicePath by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Live video", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         if (activeUrl.isNotBlank()) {
             Text("Playing stream: $activeUrl", color = DccSubtle)
             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PlayerSurfacePlaceholder()
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    PlayerSurfacePlaceholder(activeUrl)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(onClick = toggle, modifier = Modifier.weight(1f)) { Text(if (playing) "Pause" else "Resume") }
+                        OutlinedButton(onClick = stop, modifier = Modifier.weight(1f)) { Text("Stop") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = shortScreen, modifier = Modifier.weight(1f)) { Text("Short screen") }
                         OutlinedButton(onClick = fullscreen, modifier = Modifier.weight(1f)) { Text("Full screen") }
                     }
@@ -253,9 +294,16 @@ private fun VideoPage(url: String, onUrl: (String) -> Unit, activeUrl: String, p
         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Receiver stream source", fontWeight = FontWeight.Bold)
-                OutlinedTextField(url, onUrl, modifier = Modifier.fillMaxWidth(), label = { Text("Full HTTP(S) URL") }, placeholder = { Text("http://receiver:8001/<service-reference>") }, singleLine = true)
-                Text("Use the stream URL copied from your Enigma2 bouquet/service. The receiver's port 8001 alone may not identify a channel.", style = MaterialTheme.typography.bodySmall, color = DccSubtle)
-                Button(onClick = play, modifier = Modifier.fillMaxWidth()) { Text("Connect and play") }
+                OutlinedTextField(receiverIp, onReceiverIp, modifier = Modifier.fillMaxWidth(), label = { Text("Receiver IP or hostname") }, placeholder = { Text("192.168.1.10") }, singleLine = true)
+                OutlinedTextField(port, onPort, modifier = Modifier.fillMaxWidth(), label = { Text("Stream port") }, placeholder = { Text("8001") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(servicePath, { servicePath = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Service reference / path (optional)") }, placeholder = { Text("1:0:1:...") }, singleLine = true)
+                OutlinedButton(onClick = {
+                    val path = servicePath.trim().let { if (it.isBlank()) "/" else if (it.startsWith("/")) it else "/$it" }
+                    onUrl("http://${receiverIp.trim()}:${port.trim()}$path")
+                }, modifier = Modifier.fillMaxWidth(), enabled = receiverIp.isNotBlank() && port.isNotBlank()) { Text("Build stream URL") }
+                OutlinedTextField(url, onUrl, modifier = Modifier.fillMaxWidth(), label = { Text("Full stream URL") }, placeholder = { Text("http://receiver:8001/<service-reference>") }, singleLine = true)
+                Text("Enter the receiver address and stream port, plus an optional service reference. A port by itself may not identify a channel.", style = MaterialTheme.typography.bodySmall, color = DccSubtle)
+                Button(onClick = { play(url) }, modifier = Modifier.fillMaxWidth(), enabled = url.isNotBlank()) { Text("Connect and play") }
             }
         }
         PlaybackError(error, dismissError)
@@ -263,10 +311,20 @@ private fun VideoPage(url: String, onUrl: (String) -> Unit, activeUrl: String, p
 }
 
 @Composable
-private fun PlayerSurfacePlaceholder() {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Text("Live receiver view", color = DccSubtle)
+private fun PlayerSurfacePlaceholder(url: String) {
+    val context = LocalContext.current
+    val previewPlayer = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            prepare()
+            playWhenReady = true
+        }
     }
+    DisposableEffect(previewPlayer) { onDispose { previewPlayer.release() } }
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black),
+        factory = { PlayerView(context).apply { player = previewPlayer; useController = true; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT } }
+    )
 }
 
 @Composable
