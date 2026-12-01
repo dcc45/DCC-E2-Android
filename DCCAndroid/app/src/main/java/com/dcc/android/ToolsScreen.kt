@@ -103,6 +103,10 @@ fun ToolsScreen(language: AppLanguage, receiverIp: String, username: String, pas
                 Text("Uses the receiver's enabled Enigma2 Web Remote API over your local network.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+
+        TelnetCommandCard(receiverIp, username, password)
+        ReceiverMaintenanceCards(receiverIp, username, password)
+
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Maintenance", fontWeight = FontWeight.Bold)
@@ -110,7 +114,7 @@ fun ToolsScreen(language: AppLanguage, receiverIp: String, username: String, pas
                 OutlinedButton(onClick = { confirmPower = true }, enabled = !busy && receiverIp.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Restart receiver…") }
             }
         }
-        if (confirmPower) AlertDialog(onDismissRequest = { confirmPower = false }, title = { Text("Restart receiver?") }, text = { Text("This interrupts current playback and recordings. Continue only if this is your receiver.") }, confirmButton = { TextButton(onClick = { confirmPower = false; sendKey(116, "power") }) { Text("Send power key") } }, dismissButton = { TextButton(onClick = { confirmPower = false }) { Text("Cancel") } })
+        if (confirmPower) AlertDialog(onDismissRequest = { confirmPower = false }, title = { Text("Restart receiver?") }, text = { Text("This interrupts current playback and recordings. Continue?") }, confirmButton = { TextButton(onClick = { confirmPower = false; scope.launch { busy = true; status = withContext(Dispatchers.IO) { EnigmaRemote.restart(receiverIp, username, password) }; busy = false } }) { Text("Restart") } }, dismissButton = { TextButton(onClick = { confirmPower = false }) { Text("Cancel") } })
         Text("Remote control requires the receiver Web Interface to be enabled and reachable. HTTP credentials are sent only to the configured receiver.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -152,6 +156,12 @@ private object EnigmaRemote {
         val encoded = java.net.URLEncoder.encode(text, Charsets.UTF_8.name())
         request(host, username, password, "/web/remotecontrol?command=ထ$encoded")
         return "Text sent to receiver"
+    }
+
+    fun restart(host: String, username: String, password: String): String {
+        require(host.isNotBlank()) { "Configure a receiver IP in Settings" }
+        request(host, username, password, "/web/powerstate?newstate=2")
+        return "Restart requested"
     }
 
     private fun request(host: String, username: String, password: String, path: String) {
