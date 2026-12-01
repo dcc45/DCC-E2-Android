@@ -48,6 +48,8 @@ private data class TunerReading(
 
 @Composable
 fun SignalMeterScreen(receiverIp: String, username: String, password: String, onBack: () -> Unit) {
+    var receiverHost by remember(receiverIp) { mutableStateOf(receiverIp) }
+    var webPort by remember { mutableStateOf("80") }
     var satellite by remember { mutableStateOf(SupportedSatellites.first()) }
     var satelliteMenu by remember { mutableStateOf(false) }
     var frequency by remember { mutableStateOf("") }
@@ -66,6 +68,29 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Signal meter", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("Satellite and transponder details with live tuner readings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Web interface connection", fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = receiverHost,
+                    onValueChange = { receiverHost = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Receiver IP or hostname") },
+                    placeholder = { Text("192.168.1.10") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = webPort,
+                    onValueChange = { webPort = it.filter(Char::isDigit).take(5) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Web interface port") },
+                    placeholder = { Text("80") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
         }
 
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -124,12 +149,12 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Live tuner readings", fontWeight = FontWeight.Bold)
                 Button(
-                    enabled = !busy && receiverIp.isNotBlank(),
+                    enabled = !busy && receiverHost.isNotBlank() && webPort.toIntOrNull() in 1..65535,
                     onClick = {
                         busy = true
                         status = "Reading current tuner…"
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { fetchTunerReading(receiverIp, username, password) }
+                            val result = withContext(Dispatchers.IO) { fetchTunerReading(receiverHost, webPort.toInt(), username, password) }
                             reading = result.first
                             status = result.second
                             busy = false
@@ -160,10 +185,10 @@ private fun SignalValue(label: String, value: String, progress: Int?) {
     }
 }
 
-private fun fetchTunerReading(host: String, username: String, password: String): Pair<TunerReading?, String> {
+private fun fetchTunerReading(host: String, port: Int, username: String, password: String): Pair<TunerReading?, String> {
     val cleanHost = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
-    if (cleanHost.isBlank()) return null to "Configure a receiver in Settings first"
-    val connection = (URL("http://$cleanHost:80/web/getcurrent").openConnection() as HttpURLConnection).apply {
+    if (cleanHost.isBlank()) return null to "Configure a receiver IP address"
+    val connection = (URL("http://$cleanHost:$port/web/getcurrent").openConnection() as HttpURLConnection).apply {
         connectTimeout = 7000
         readTimeout = 10000
         if (username.isNotBlank()) {
