@@ -7,20 +7,22 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** Resolves Enigma2 WebIF playlist responses to URLs Media3 can consume. */
+/** Resolves Enigma2 WebIF playlist responses to streams Media3 can consume. */
 object EnigmaStream {
     private const val MAX_PLAYLIST_BYTES = 64 * 1024
 
-    fun resolve(host: String, port: Int, username: String, password: String): String {
+    fun resolve(host: String, port: Int, username: String, password: String, serviceReference: String? = null): String {
         val cleanHost = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
         require(cleanHost.isNotBlank()) { "Enter the receiver IP address or hostname" }
         require(port in 1..65535) { "Enter a valid receiver port" }
 
-        val currentXml = requestText("http://$cleanHost:$port/web/getcurrent", username, password)
-        val reference = Regex("(?is)<e2servicereference[^>]*>(.*?)</e2servicereference>")
-            .find(currentXml)?.groupValues?.get(1)?.trim()
-            ?.replace("&amp;", "&")?.replace("&lt;", "<")?.replace("&gt;", ">")
-            ?.replace("&quot;", "\"")?.replace("&apos;", "'")
+        val reference = serviceReference?.trim()?.takeIf(String::isNotEmpty) ?: run {
+            val currentXml = requestText("http://$cleanHost:$port/web/getcurrent", username, password)
+            Regex("(?is)<e2servicereference[^>]*>(.*?)</e2servicereference>")
+                .find(currentXml)?.groupValues?.get(1)?.trim()
+                ?.replace("&amp;", "&")?.replace("&lt;", "<")?.replace("&gt;", ">")
+                ?.replace("&quot;", "\"")?.replace("&apos;", "'")
+        }
 
         val streamUrl = if (!reference.isNullOrBlank()) {
             val encoded = URLEncoder.encode(reference, Charsets.UTF_8.name()).replace("+", "%20")
@@ -28,6 +30,9 @@ object EnigmaStream {
         } else "http://$cleanHost:$port/web/streamcurrent.m3u"
         return resolvePlaylist(streamUrl, username, password)
     }
+
+    /** Resolve a known WebIF stream playlist URL, including URLs built from a service reference. */
+    fun resolveUrl(url: String, username: String, password: String): String = resolvePlaylist(url, username, password)
 
     private fun requestText(url: String, username: String, password: String): String {
         val connection = openConnection(url, username, password, "application/xml, text/xml, */*")
@@ -38,12 +43,7 @@ object EnigmaStream {
         } finally { connection.disconnect() }
     }
 
-    /**
-     * Enigma2 can return either a playlist or a live transport stream from its
-     * WebIF endpoint. Inspect a small prefix first so direct streams are not
-     * read to EOF (they may never end), and resolve relative playlist entries
-     * against the final URL after redirects.
-     */
+    /** Inspect only a short prefix of live endpoints; read the bounded body only when it's a playlist. */
     private fun resolvePlaylist(url: String, username: String, password: String): String {
         val connection = openConnection(url, username, password, "audio/x-mpegurl, application/vnd.apple.mpegurl, */*")
         try {
@@ -60,15 +60,12 @@ object EnigmaStream {
             }
             if (prefixSize == 0) throw IOException("Receiver returned an empty stream")
 
-            val prefixText = String(prefix.copyOf(prefixSize), Charsets.UTF_8)
-                .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            val prefixText = String(prefix.copyOf(prefixSize), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
             val contentType = connection.contentType.orEmpty().lowercase()
-            val startsWithPlaylistHeader = prefixText.startsWith("#EXTM3U", ignoreCase = true) ||
-                prefixText.startsWith("http://", ignoreCase = true) ||
-                prefixText.startsWith("https://", ignoreCase = true) ||
-                prefixText.startsWith("rtsp://", ignoreCase = true) ||
-                prefixText.startsWith("rtmp://", ignoreCase = true)
-            val isPlaylist = contentType.contains("mpegurl") || startsWithPlaylistHeader
+            val isPlaylist = contentType.contains("mpegurl") ||
+                prefixText.startsWith("#EXTM3U", true) || prefixText.startsWith("http://", true) ||
+                prefixText.startsWith("https://", true) || prefixText.startsWith("rtsp://", true) ||
+                prefixText.startsWith("rtmp://", true)
             if (!isPlaylist) return connection.url.toString()
 
             val bytes = ByteArrayOutputStream()
@@ -79,8 +76,10 @@ object EnigmaStream {
                 if (count < 0) break
                 bytes.write(buffer, 0, count)
             }
-            val entry = String(bytes.toByteArray(), Charsets.UTF_8).removePrefix("\uFEFF")
-                .lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+            val playlist = String(bytes.toByteArray(), Charsets.UTF_8).removePrefix("\uFEFF")
+            // Keep HLS manifests intact so Media3 can follow their segments and live updates.
+            if (playlist.lineSequence().any { it.trim().startsWith("#EXT-X-", true) }) return connection.url.toString()
+            val entry = playlist.lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
                 ?: throw IOException("Receiver returned a playlist with no media URL")
             return URL(connection.url, entry).toString()
         } finally { connection.disconnect() }
