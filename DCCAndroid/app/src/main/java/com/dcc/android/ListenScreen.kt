@@ -66,7 +66,7 @@ fun ListenModeScreen(
                     onClick = {
                         val host = receiverIp.trim()
                         val reference = serviceReference.trim()
-                        onUrl(if (reference.isBlank()) "http://$host:80/web/streamcurrent.m3u" else
+                        onUrlChange(if (reference.isBlank()) "http://$host:80/web/streamcurrent.m3u" else
                             "http://$host:80/web/stream.m3u?ref=" + java.net.URLEncoder.encode(reference, Charsets.UTF_8.name()).replace("+", "%20"))
                     },
                     enabled = receiverIp.isNotBlank(),
