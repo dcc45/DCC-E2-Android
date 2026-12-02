@@ -45,11 +45,12 @@ fun ListenModeScreen(
                 Text(activeUrl.ifBlank { "Choose an Enigma2 audio stream below" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        BoxProfileCard()
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Audio source", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 OutlinedTextField(value = url, onValueChange = onUrlChange, modifier = Modifier.fillMaxWidth(), label = { Text("Enigma2 Web Interface stream URL") }, placeholder = { Text(if (receiverIp.isBlank()) "http://receiver:80/web/streamcurrent.m3u" else "http://$receiverIp:80/web/streamcurrent.m3u") }, singleLine = true)
-                Text("Uses Enigma2 Web Interface port 80 to resolve the current radio/audio service.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Use a radio/audio service URL or service reference for audio-only playback. Video services will include their video track in Listen mode too.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = onPlay, enabled = url.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Start") }
                     OutlinedButton(onClick = onToggle, enabled = activeUrl.isNotBlank(), modifier = Modifier.weight(1f)) { Text(if (playing) "Pause" else "Resume") }
