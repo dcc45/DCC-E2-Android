@@ -38,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -75,7 +76,7 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
             result.first?.snrPercent?.let { snr ->
                 sampleCount++
                 bestSnr = maxOf(bestSnr, snr)
-                if (playFinderTone && beepEnabled) withContext(Dispatchers.IO) { playSignalTone(context, snr) }
+                if (playFinderTone && beepEnabled) withContext(Dispatchers.IO) { playSignalTone(snr) }
             }
         }
     }
@@ -99,29 +100,21 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Receiver profile", fontWeight = FontWeight.Bold)
-                Text(
-                    if (receiverIp.isBlank()) "Set receiver IP and login once in Settings; the shared profile is used across app features."
-                    else "$receiverIp · Web Interface port 80",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(if (receiverIp.isBlank()) "Set receiver IP and login once in Settings; the shared profile is used across app features." else "$receiverIp · Web Interface port 80", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(enabled = !busy && receiverIp.isNotBlank(), onClick = { refresh(playFinderTone = true) }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (busy) "Reading…" else "Refresh now")
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    "$sampleCount readings since reset · Best SNR ${if (sampleCount == 0) "—" else "$bestSnr%"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("$sampleCount readings since reset · Best SNR ${if (sampleCount == 0) "—" else "$bestSnr%"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         reading?.let { values ->
             MetricCard(
                 title = "SNR",
-                value = values.snrPercent?.let { "$it %" } ?: "Unavailable",
+                value = values.snrPercent?.let { "$it %" } ?: values.snrDb?.let { "$it dB" } ?: "Unavailable",
                 progress = values.snrPercent,
-                detail = "${signalQuality(values.snrPercent)}${values.snrDb?.let { " · $it dB" }.orEmpty()}",
+                detail = "${signalQuality(values.snrPercent, values.snrDb)}${values.snrDb?.let { " · $it dB" }.orEmpty()}",
                 color = Color(0xFF4385E8),
                 detailColor = qualityColor(values.snrPercent)
             )
@@ -129,7 +122,7 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
                 title = "AGC",
                 value = values.agcPercent?.let { "$it %" } ?: "Unavailable",
                 progress = values.agcPercent,
-                detail = if (values.agcPercent == null) "Unavailable" else "Receiver level · estimated",
+                detail = if (values.agcPercent == null) "Not reported by receiver" else "Receiver level · estimated",
                 color = Color(0xFF19B887),
                 detailColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -150,10 +143,7 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
                 }
             }
         }
-        OutlinedButton(
-            onClick = { sampleCount = 0; bestSnr = 0; status = "Statistics reset" },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Reset statistics") }
+        OutlinedButton(onClick = { sampleCount = 0; bestSnr = 0; status = "Statistics reset" }, modifier = Modifier.fillMaxWidth()) { Text("Reset statistics") }
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
                 PreferenceRow("Auto refresh", "Update signal every 3 seconds", autoRefresh) {
@@ -162,11 +152,7 @@ fun SignalMeterScreen(receiverIp: String, username: String, password: String, on
                 }
             }
         }
-        Text(
-            "Signal readings are from the currently tuned service. This screen does not tune a satellite or transponder.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("Signal readings are from the currently tuned service. This screen does not tune a satellite or transponder.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -182,34 +168,21 @@ private fun PreferenceRow(title: String, subtitle: String, checked: Boolean, onC
 }
 
 @Composable
-private fun MetricCard(
-    title: String,
-    value: String,
-    progress: Int? = null,
-    detail: String,
-    color: Color,
-    detailColor: Color
-) {
+private fun MetricCard(title: String, value: String, progress: Int? = null, detail: String, color: Color, detailColor: Color) {
     Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium, color = color)
             }
-            if (progress != null) {
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0, 100) / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = color,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            }
+            if (progress != null) LinearProgressIndicator(progress = { progress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth(), color = color, trackColor = MaterialTheme.colorScheme.surfaceVariant)
             Text(detail, style = MaterialTheme.typography.titleMedium, color = detailColor)
         }
     }
 }
 
-private fun signalQuality(snr: Int?): String = when {
+private fun signalQuality(snr: Int?, db: String?): String = when {
+    snr == null && db != null -> "Signal measured"
     snr == null -> "SNR unavailable"
     snr >= 80 -> "Excellent"
     snr >= 65 -> "Good"
@@ -224,8 +197,7 @@ private fun qualityColor(snr: Int?): Color = when {
     else -> Color(0xFFD94B4B)
 }
 
-/** A short, quiet pitch tone whose frequency rises with the measured signal level. */
-private fun playSignalTone(context: Context, snrPercent: Int) {
+private fun playSignalTone(snrPercent: Int) {
     val sampleRate = 22050
     val durationMs = 110
     val count = sampleRate * durationMs / 1000
@@ -235,19 +207,8 @@ private fun playSignalTone(context: Context, snrPercent: Int) {
         (sin(2.0 * PI * frequency * index / sampleRate) * Short.MAX_VALUE * 0.18 * envelope).toInt().toShort()
     }
     val track = AudioTrack.Builder()
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-        )
-        .setAudioFormat(
-            AudioFormat.Builder()
-                .setSampleRate(sampleRate)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                .build()
-        )
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        .setAudioFormat(AudioFormat.Builder().setSampleRate(sampleRate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
         .setBufferSizeInBytes(samples.size * 2)
         .setTransferMode(AudioTrack.MODE_STATIC)
         .build()
@@ -266,45 +227,72 @@ private fun fetchTunerReading(host: String, username: String, password: String):
     val cleanHost = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
     if (cleanHost.isBlank()) return null to "Configure a receiver IP address"
 
-    val connection = (URL("http://$cleanHost:80/web/signal").openConnection() as HttpURLConnection).apply {
-        connectTimeout = 7000
-        readTimeout = 10000
-        requestMethod = "GET"
-        setRequestProperty("Accept", "application/xml, text/xml, */*")
-        if (username.isNotBlank()) {
-            val token = Base64.encodeToString("$username:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-            setRequestProperty("Authorization", "Basic $token")
+    val responses = mutableListOf<String>()
+    val failures = mutableListOf<String>()
+    listOf("/web/signal", "/web/getcurrent").forEach { path ->
+        val connection = (URL("http://$cleanHost:80$path").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 7000
+            readTimeout = 10000
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/xml, text/xml, application/json, */*")
+            if (username.isNotBlank()) {
+                val token = Base64.encodeToString("$username:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                setRequestProperty("Authorization", "Basic $token")
+            }
+        }
+        try {
+            val code = connection.responseCode
+            if (code in 200..299) responses += connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            else failures += "$path returned HTTP $code"
+        } catch (e: Exception) {
+            failures += e.message ?: "$path failed"
+        } finally {
+            connection.disconnect()
         }
     }
 
-    return try {
-        val code = connection.responseCode
-        if (code !in 200..299) throw java.io.IOException("Receiver returned HTTP $code")
-        val xml = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val snrRaw = xmlTag(xml, "e2snrrel") ?: xmlTag(xml, "e2snr")
-        val snrDb = xmlTag(xml, "e2snrdb")
-        val agcRaw = xmlTag(xml, "e2agc")
-        val ber = xmlTag(xml, "e2ber")
-        val result = TunerReading(
-            snrPercent = snrRaw?.toIntOrNull()?.toPercent(),
-            snrDb = snrDb?.takeIf { it.isNotBlank() && it != "0" }?.let(::formatDb),
-            agcPercent = agcRaw?.toIntOrNull()?.toPercent(),
-            ber = ber?.takeIf(String::isNotBlank)
-        )
-        if (result.snrPercent == null && result.snrDb == null && result.agcPercent == null && result.ber == null) {
-            null to "Connected, but the receiver returned no tuner metrics. Ensure a service is tuned and Web Interface signal support is enabled."
-        } else {
-            result to "Live readings for the receiver's currently tuned service."
-        }
-    } catch (e: Exception) {
-        null to "Could not read tuner: ${e.message ?: "receiver unavailable"}"
-    } finally {
-        connection.disconnect()
+    if (responses.isEmpty()) return null to "Could not read tuner: ${failures.firstOrNull() ?: "receiver unavailable"}"
+    val xml = responses.joinToString("\n")
+    val json = responses.firstNotNullOfOrNull { runCatching { JSONObject(it) }.getOrNull() }
+    fun field(vararg names: String): String? = names.firstNotNullOfOrNull { name ->
+        xmlTag(xml, name) ?: jsonValue(json, name)
+    }
+
+    val snrPercent = field("e2snrrel", "snrrel", "snr_percent", "snrPercent")?.toSignalPercent()
+    val snrRaw = field("e2snr", "snr")
+    val snrDbRaw = field("e2snrdb", "snrdb", "snr_db", "snrDb")
+    val snrDb = snrDbRaw?.takeIf { it.isNotBlank() && it.toDoubleOrNull() != 0.0 }?.let(::formatDb)
+        ?: snrRaw?.toDoubleOrNull()?.takeIf { it in 0.0..30.0 }?.let { String.format(Locale.US, "%.1f", it) }
+    val agc = field("e2agc", "e2agcrel", "agc", "agcrel", "agc_percent", "agcPercent")?.toSignalPercent()
+    val ber = field("e2ber", "ber")?.takeIf(String::isNotBlank)
+    val result = TunerReading(snrPercent, snrDb, agc, ber)
+
+    return if (snrPercent == null && snrDb == null && agc == null && ber == null) {
+        null to "Connected, but neither /web/signal nor /web/getcurrent returned tuner metrics. Check the tuned service and receiver Web Interface support."
+    } else {
+        result to "Live readings for the receiver's currently tuned service."
     }
 }
 
-private fun Int.toPercent(): Int =
-    (if (this in 0..100) this else (this.coerceAtLeast(0).toLong() * 100L / 65535L).toInt()).coerceIn(0, 100)
+private fun jsonValue(json: JSONObject?, name: String): String? {
+    if (json == null) return null
+    if (json.has(name) && !json.isNull(name)) return json.opt(name).toString()
+    val keys = json.keys()
+    while (keys.hasNext()) {
+        val value = json.opt(keys.next())
+        if (value is JSONObject) jsonValue(value, name)?.let { return it }
+    }
+    return null
+}
+
+private fun String.toSignalPercent(): Int? {
+    val number = trim().removeSuffix("%").toDoubleOrNull() ?: return null
+    return when {
+        number in 0.0..100.0 -> number.toInt()
+        number in 101.0..65535.0 -> (number * 100.0 / 65535.0).toInt().coerceIn(0, 100)
+        else -> null
+    }
+}
 
 private fun formatDb(value: String): String {
     val numeric = value.toDoubleOrNull() ?: return value
@@ -312,5 +300,4 @@ private fun formatDb(value: String): String {
 }
 
 private fun xmlTag(xml: String, tag: String): String? =
-    Regex("(?is)<$tag(?:\\s[^>]*)?>(.*?)</$tag>")
-        .find(xml)?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
+    Regex("(?is)<$tag(?:\\s[^>]*)?>(.*?)</$tag>").find(xml)?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
