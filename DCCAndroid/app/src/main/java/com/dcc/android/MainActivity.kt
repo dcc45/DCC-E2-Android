@@ -118,6 +118,14 @@ private fun DccApp() {
     }
     val player = remember(context, dataSourceFactory) {
         ExoPlayer.Builder(context)
+            .setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true
+            )
+            .setHandleAudioBecomingNoisy(true)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory))
             .build()
     }
@@ -175,19 +183,8 @@ private fun DccApp() {
         val icons = listOf(Icons.Default.Home, Icons.Default.Devices, Icons.Default.LiveTv, Icons.Default.Build, Icons.Default.Settings, Icons.Default.LiveTv, Icons.Default.Headphones)
         Scaffold(
             containerColor = Color.Transparent,
-            topBar = {
-                TopAppBar(
-                    title = { Column { Text("DCC", fontWeight = FontWeight.ExtraBold); Text("Dreambox Control Center", style = MaterialTheme.typography.labelSmall, color = DccSubtle) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-                )
-            },
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    labels.forEachIndexed { index, label ->
-                        NavigationBarItem(selected = page == index, onClick = { page = index }, icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label, maxLines = 1) })
-                    }
-                }
-            }
+            topBar = { TopAppBar(title = { Column { Text("DCC", fontWeight = FontWeight.ExtraBold); Text("Dreambox Control Center", style = MaterialTheme.typography.labelSmall, color = DccSubtle) } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)) },
+            bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface) { labels.forEachIndexed { index, label -> NavigationBarItem(selected = page == index, onClick = { page = index }, icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label, maxLines = 1) }) } }
         ) { inset ->
             Column(Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (activeUrl.isNotBlank() && page != 2 && page != 6) {
@@ -202,7 +199,7 @@ private fun DccApp() {
                 when (page) {
                     0 -> HomeDashboard(receiverIp, onVideo = { page = 2 }, onAudio = { page = 6 }, onTools = { page = 3 }, onSettings = { page = 4 })
                     1 -> DevicesScreen(receiverIp)
-                    2 -> VideoPage(receiverIp, { receiverIp = it }, videoPort, { videoPort = it; prefs.edit().putString("video_port", it).apply() }, videoUrl, { videoUrl = it }, activeUrl.takeIf { activeKind == "video" } ?: "", playing, error, { error = null }, { startPlayback("video", it) }, { if (playing) player.pause() else player.play() }, { player.stop(); activeUrl = "" }, { fullscreen = true }, { fullscreen = false })
+                    2 -> VideoPage(player, receiverIp, { receiverIp = it }, videoPort, { videoPort = it; prefs.edit().putString("video_port", it).apply() }, videoUrl, { videoUrl = it }, activeUrl.takeIf { activeKind == "video" } ?: "", playing, error, { error = null }, { startPlayback("video", it) }, { if (playing) player.pause() else player.play() }, { player.stop(); activeUrl = "" }, { fullscreen = true }, { fullscreen = false })
                     3 -> ToolsScreen(AppLanguage.ENGLISH, receiverIp, username, password)
                     4 -> SettingsPage(receiverIp, { receiverIp = it }, username, { username = it }, password, { password = it }, savedMessage, {
                         receiverIp = receiverIp.trim(); username = username.trim()
@@ -233,7 +230,7 @@ private fun HomeDashboard(receiverIp: String, onVideo: () -> Unit, onAudio: () -
         }
         Text("Quick access", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { DashboardTile("Live TV", "WebIF stream", onVideo, Modifier.weight(1f), Icons.Default.LiveTv); DashboardTile("Listen", "Audio stream", onAudio, Modifier.weight(1f), Icons.Default.Headphones) }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { DashboardTile("Remote & tools", "Control receiver", onTools, Modifier.weight(1f), Icons.Default.Build); DashboardTile("Settings", "Connection & theme", onSettings, Modifier.weight(1f), Icons.Default.Settings) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { DashboardTile("Remote & tools", "Control receiver", onTools, Modifier.weight(1f), Icons.Default.Build); DashboardTile("Settings", "Receiver profile", onSettings, Modifier.weight(1f), Icons.Default.Settings) }
     }
 }
 
@@ -249,14 +246,14 @@ private fun DashboardTile(title: String, subtitle: String, action: () -> Unit, m
 }
 
 @Composable
-private fun VideoPage(receiverIp: String, onReceiverIp: (String) -> Unit, port: String, onPort: (String) -> Unit, url: String, onUrl: (String) -> Unit, activeUrl: String, playing: Boolean, error: String?, dismissError: () -> Unit, play: (String) -> Unit, toggle: () -> Unit, stop: () -> Unit, fullscreen: () -> Unit, shortScreen: () -> Unit) {
+private fun VideoPage(player: ExoPlayer, receiverIp: String, onReceiverIp: (String) -> Unit, port: String, onPort: (String) -> Unit, url: String, onUrl: (String) -> Unit, activeUrl: String, playing: Boolean, error: String?, dismissError: () -> Unit, play: (String) -> Unit, toggle: () -> Unit, stop: () -> Unit, fullscreen: () -> Unit, shortScreen: () -> Unit) {
     var serviceRef by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Live video", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         if (activeUrl.isNotBlank()) {
             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PlayerSurfacePlaceholder(activeUrl)
+                    PlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f), AspectRatioFrameLayout.RESIZE_MODE_FIT)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) { Button(onClick = toggle, modifier = Modifier.weight(1f)) { Text(if (playing) "Pause" else "Resume") }; OutlinedButton(onClick = stop, modifier = Modifier.weight(1f)) { Text("Stop") } }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) { OutlinedButton(onClick = shortScreen, modifier = Modifier.weight(1f)) { Text("Short screen") }; OutlinedButton(onClick = fullscreen, modifier = Modifier.weight(1f)) { Text("Full screen") } }
                 }
@@ -268,10 +265,7 @@ private fun VideoPage(receiverIp: String, onReceiverIp: (String) -> Unit, port: 
                 OutlinedTextField(receiverIp, onReceiverIp, modifier = Modifier.fillMaxWidth(), label = { Text("Receiver IP or hostname") }, placeholder = { Text("192.168.1.10") }, singleLine = true)
                 OutlinedTextField(port, onPort, modifier = Modifier.fillMaxWidth(), label = { Text("Enigma2 Web Interface port") }, placeholder = { Text("80") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(serviceRef, { serviceRef = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Service reference (optional)") }, placeholder = { Text("1:0:1:...") }, singleLine = true)
-                OutlinedButton(onClick = {
-                    val ref = serviceRef.trim()
-                    onUrl(if (ref.isBlank()) "http://${receiverIp.trim()}:80/web/streamcurrent.m3u" else "http://${receiverIp.trim()}:80/web/stream.m3u?ref=" + java.net.URLEncoder.encode(ref, Charsets.UTF_8.name()).replace("+", "%20"))
-                }, modifier = Modifier.fillMaxWidth(), enabled = receiverIp.isNotBlank()) { Text("Build Enigma2 stream") }
+                OutlinedButton(onClick = { val ref = serviceRef.trim(); onUrl(if (ref.isBlank()) "http://${receiverIp.trim()}:80/web/streamcurrent.m3u" else "http://${receiverIp.trim()}:80/web/stream.m3u?ref=" + java.net.URLEncoder.encode(ref, Charsets.UTF_8.name()).replace("+", "%20")) }, modifier = Modifier.fillMaxWidth(), enabled = receiverIp.isNotBlank()) { Text("Build Enigma2 stream") }
                 OutlinedTextField(url, onUrl, modifier = Modifier.fillMaxWidth(), label = { Text("Full stream URL") }, placeholder = { Text("http://receiver:80/web/streamcurrent.m3u") }, singleLine = true)
                 Text("Use port 80 for Enigma2 Web Interface. The receiver can redirect the stream to its media port automatically.", style = MaterialTheme.typography.bodySmall, color = DccSubtle)
                 Button(onClick = { play(url) }, modifier = Modifier.fillMaxWidth(), enabled = url.isNotBlank()) { Text("Watch live TV") }
@@ -279,14 +273,6 @@ private fun VideoPage(receiverIp: String, onReceiverIp: (String) -> Unit, port: 
         }
         PlaybackError(error, dismissError)
     }
-}
-
-@Composable
-private fun PlayerSurfacePlaceholder(url: String) {
-    val context = LocalContext.current
-    val previewPlayer = remember(url) { ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare(); playWhenReady = true } }
-    DisposableEffect(previewPlayer) { onDispose { previewPlayer.release() } }
-    AndroidView(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), factory = { PlayerView(context).apply { this.player = previewPlayer; useController = true; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT } })
 }
 
 @Composable
@@ -324,7 +310,7 @@ private fun ListenScreen(receiverIp: String, url: String, onUrl: (String) -> Uni
                 Text("Audio source", fontWeight = FontWeight.Bold)
                 OutlinedTextField(url, onUrl, modifier = Modifier.fillMaxWidth(), label = { Text("Enigma2 audio stream URL") }, placeholder = { Text("http://receiver:80/web/streamcurrent.m3u") }, singleLine = true)
                 Text("Uses the current radio/audio service through Enigma2 Web Interface port 80.", style = MaterialTheme.typography.bodySmall, color = DccSubtle)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(onClick = play, modifier = Modifier.weight(1f)) { Text("Start listening") }; OutlinedButton(onClick = toggle, modifier = Modifier.weight(1f), enabled = activeUrl.isNotBlank()) { Text(if (playing) "Pause" else "Resume") } }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(onClick = play, modifier = Modifier.weight(1f)) { Text("Start listening") }; OutlinedButton(onClick = toggle, modifier = Modifier.weight(1f)) { Text(if (playing) "Pause" else "Resume") } }
                 OutlinedButton(onClick = stop, modifier = Modifier.fillMaxWidth(), enabled = activeUrl.isNotBlank()) { Text("Stop") }
             }
         }
