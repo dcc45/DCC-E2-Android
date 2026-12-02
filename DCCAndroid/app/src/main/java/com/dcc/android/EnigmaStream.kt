@@ -35,11 +35,15 @@ object EnigmaStream {
             val code = connection.responseCode
             if (code !in 200..299) throw IOException("Receiver returned HTTP $code")
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            connection.disconnect()
-        }
+        } finally { connection.disconnect() }
     }
 
+    /**
+     * Enigma2 can return either a playlist or a live transport stream from its
+     * WebIF endpoint. Inspect a small prefix first so direct streams are not
+     * read to EOF (they may never end), and resolve relative playlist entries
+     * against the final URL after redirects.
+     */
     private fun resolvePlaylist(url: String, username: String, password: String): String {
         val connection = openConnection(url, username, password, "audio/x-mpegurl, application/vnd.apple.mpegurl, */*")
         try {
@@ -56,11 +60,15 @@ object EnigmaStream {
             }
             if (prefixSize == 0) throw IOException("Receiver returned an empty stream")
 
-            val prefixText = String(prefix.copyOf(prefixSize), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            val prefixText = String(prefix.copyOf(prefixSize), Charsets.UTF_8)
+                .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
             val contentType = connection.contentType.orEmpty().lowercase()
-            val isPlaylist = contentType.contains("mpegurl") || prefixText.startsWith("#") ||
-                prefixText.startsWith("http://", true) || prefixText.startsWith("https://", true) ||
-                prefixText.startsWith("rtsp://", true) || prefixText.startsWith("rtmp://", true)
+            val startsWithPlaylistHeader = prefixText.startsWith("#EXTM3U", ignoreCase = true) ||
+                prefixText.startsWith("http://", ignoreCase = true) ||
+                prefixText.startsWith("https://", ignoreCase = true) ||
+                prefixText.startsWith("rtsp://", ignoreCase = true) ||
+                prefixText.startsWith("rtmp://", ignoreCase = true)
+            val isPlaylist = contentType.contains("mpegurl") || startsWithPlaylistHeader
             if (!isPlaylist) return connection.url.toString()
 
             val bytes = ByteArrayOutputStream()
@@ -75,9 +83,7 @@ object EnigmaStream {
                 .lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
                 ?: throw IOException("Receiver returned a playlist with no media URL")
             return URL(connection.url, entry).toString()
-        } finally {
-            connection.disconnect()
-        }
+        } finally { connection.disconnect() }
     }
 
     private fun openConnection(url: String, username: String, password: String, accept: String) =
@@ -87,6 +93,7 @@ object EnigmaStream {
             instanceFollowRedirects = true
             requestMethod = "GET"
             setRequestProperty("Accept", accept)
+            setRequestProperty("User-Agent", "DCC-Android/1.2 (Media3)")
             if (username.isNotBlank()) {
                 val token = Base64.encodeToString("$username:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
                 setRequestProperty("Authorization", "Basic $token")
