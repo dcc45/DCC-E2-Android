@@ -56,9 +56,7 @@ object EnigmaStream {
             }
             if (prefixSize == 0) throw IOException("Receiver returned an empty stream")
 
-            // String(bytes, Charset) avoids the older Android Kotlin overload ambiguity.
-            val prefixText = String(prefix.copyOf(prefixSize), Charsets.UTF_8)
-                .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            val prefixText = String(prefix.copyOf(prefixSize), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
             val contentType = connection.contentType.orEmpty().lowercase()
             val isPlaylist = contentType.contains("mpegurl") || prefixText.startsWith("#") ||
                 prefixText.startsWith("http://", true) || prefixText.startsWith("https://", true) ||
@@ -74,8 +72,7 @@ object EnigmaStream {
                 bytes.write(buffer, 0, count)
             }
             val entry = String(bytes.toByteArray(), Charsets.UTF_8).removePrefix("\uFEFF")
-                .lineSequence().map(String::trim)
-                .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                .lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
                 ?: throw IOException("Receiver returned a playlist with no media URL")
             return URL(connection.url, entry).toString()
         } finally {
