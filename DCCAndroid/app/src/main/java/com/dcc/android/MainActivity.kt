@@ -183,8 +183,24 @@ private fun DccApp() {
         val icons = listOf(Icons.Default.Home, Icons.Default.Devices, Icons.Default.LiveTv, Icons.Default.Build, Icons.Default.Settings, Icons.Default.LiveTv, Icons.Default.Headphones)
         Scaffold(
             containerColor = Color.Transparent,
-            topBar = { TopAppBar(title = { Column { Text("DCC", fontWeight = FontWeight.ExtraBold); Text("Dreambox Control Center", style = MaterialTheme.typography.labelSmall, color = DccSubtle) } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)) },
-            bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface) { labels.forEachIndexed { index, label -> NavigationBarItem(selected = page == index, onClick = { page = index }, icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label, maxLines = 1) }) } }
+            topBar = {
+                TopAppBar(
+                    title = { Column { Text("DCC", fontWeight = FontWeight.ExtraBold); Text("Dreambox Control Center", style = MaterialTheme.typography.labelSmall, color = DccSubtle) } },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    labels.forEachIndexed { index, label ->
+                        NavigationBarItem(
+                            selected = page == index,
+                            onClick = { page = index },
+                            icon = { Icon(icons[index], contentDescription = label) },
+                            label = { Text(label, maxLines = 1) }
+                        )
+                    }
+                }
+            }
         ) { inset ->
             Column(Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (activeUrl.isNotBlank() && page != 2 && page != 6) {
@@ -265,7 +281,10 @@ private fun VideoPage(player: ExoPlayer, receiverIp: String, onReceiverIp: (Stri
                 OutlinedTextField(receiverIp, onReceiverIp, modifier = Modifier.fillMaxWidth(), label = { Text("Receiver IP or hostname") }, placeholder = { Text("192.168.1.10") }, singleLine = true)
                 OutlinedTextField(port, onPort, modifier = Modifier.fillMaxWidth(), label = { Text("Enigma2 Web Interface port") }, placeholder = { Text("80") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(serviceRef, { serviceRef = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Service reference (optional)") }, placeholder = { Text("1:0:1:...") }, singleLine = true)
-                OutlinedButton(onClick = { val ref = serviceRef.trim(); onUrl(if (ref.isBlank()) "http://${receiverIp.trim()}:80/web/streamcurrent.m3u" else "http://${receiverIp.trim()}:80/web/stream.m3u?ref=" + java.net.URLEncoder.encode(ref, Charsets.UTF_8.name()).replace("+", "%20")) }, modifier = Modifier.fillMaxWidth(), enabled = receiverIp.isNotBlank()) { Text("Build Enigma2 stream") }
+                OutlinedButton(onClick = {
+                    val ref = serviceRef.trim()
+                    onUrl(if (ref.isBlank()) "http://${receiverIp.trim()}:80/web/streamcurrent.m3u" else "http://${receiverIp.trim()}:80/web/stream.m3u?ref=" + java.net.URLEncoder.encode(ref, Charsets.UTF_8.name()).replace("+", "%20"))
+                }, modifier = Modifier.fillMaxWidth(), enabled = receiverIp.isNotBlank()) { Text("Build Enigma2 stream") }
                 OutlinedTextField(url, onUrl, modifier = Modifier.fillMaxWidth(), label = { Text("Full stream URL") }, placeholder = { Text("http://receiver:80/web/streamcurrent.m3u") }, singleLine = true)
                 Text("Use port 80 for Enigma2 Web Interface. The receiver can redirect the stream to its media port automatically.", style = MaterialTheme.typography.bodySmall, color = DccSubtle)
                 Button(onClick = { play(url) }, modifier = Modifier.fillMaxWidth(), enabled = url.isNotBlank()) { Text("Watch live TV") }
