@@ -56,10 +56,10 @@ object EnigmaStream {
             }
             if (prefixSize == 0) throw IOException("Receiver returned an empty stream")
 
-            val prefixText = prefix.copyOf(prefixSize).toString(Charsets.UTF_8.name()).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            // String(bytes, Charset) avoids the older Android Kotlin overload ambiguity.
+            val prefixText = String(prefix.copyOf(prefixSize), Charsets.UTF_8)
+                .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
             val contentType = connection.contentType.orEmpty().lowercase()
-            // Do not infer a playlist just from text/plain: some receivers label raw TS
-            // that way. MPEG-TS commonly starts with sync byte 0x47 ('G').
             val isPlaylist = contentType.contains("mpegurl") || prefixText.startsWith("#") ||
                 prefixText.startsWith("http://", true) || prefixText.startsWith("https://", true) ||
                 prefixText.startsWith("rtsp://", true) || prefixText.startsWith("rtmp://", true)
@@ -73,7 +73,7 @@ object EnigmaStream {
                 if (count < 0) break
                 bytes.write(buffer, 0, count)
             }
-            val entry = bytes.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
+            val entry = String(bytes.toByteArray(), Charsets.UTF_8).removePrefix("\uFEFF")
                 .lineSequence().map(String::trim)
                 .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
                 ?: throw IOException("Receiver returned a playlist with no media URL")
