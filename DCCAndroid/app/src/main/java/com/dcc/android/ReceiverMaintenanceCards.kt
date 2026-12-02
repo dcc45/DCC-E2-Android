@@ -1,13 +1,16 @@
 package com.dcc.android
 
 import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,6 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,11 +57,19 @@ fun ReceiverMaintenanceCards(receiverIp: String, username: String, password: Str
     var signalBusy by remember { mutableStateOf(false) }
     var screenshotStatus by remember { mutableStateOf("No screenshot captured") }
     var screenshotBusy by remember { mutableStateOf(false) }
+    var screenshotBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("FTP connection", fontWeight = FontWeight.Bold)
-            OutlinedTextField(value = ftpPort, onValueChange = { ftpPort = it.filter(Char::isDigit).take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("FTP port") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(
+                value = ftpPort,
+                onValueChange = { ftpPort = it.filter(Char::isDigit).take(5) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("FTP port") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
             Button(enabled = !ftpBusy && receiverIp.isNotBlank(), onClick = {
                 ftpBusy = true
                 ftpStatus = "Connecting…"
@@ -75,11 +89,21 @@ fun ReceiverMaintenanceCards(receiverIp: String, username: String, password: Str
                 screenshotBusy = true
                 screenshotStatus = "Capturing…"
                 scope.launch {
-                    screenshotStatus = withContext(Dispatchers.IO) { captureScreenshot(context, receiverIp, username, password) }
+                    val capture = withContext(Dispatchers.IO) { captureScreenshot(context, receiverIp, username, password) }
+                    screenshotStatus = capture.status
+                    screenshotBitmap = capture.bitmap
                     screenshotBusy = false
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (screenshotBusy) "Capturing…" else "Capture receiver screen") }
             Text(screenshotStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            screenshotBitmap?.let { bitmap ->
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Captured receiver screen",
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Fit
+                )
+            }
         }
     }
 
@@ -126,8 +150,10 @@ private fun testFtp(host: String, port: Int, username: String, password: String)
     }
 }
 
-private fun captureScreenshot(context: android.content.Context, host: String, username: String, password: String): String {
-    if (host.isBlank()) return "Configure a receiver in Settings"
+private data class ScreenshotCapture(val status: String, val bitmap: Bitmap?)
+
+private fun captureScreenshot(context: android.content.Context, host: String, username: String, password: String): ScreenshotCapture {
+    if (host.isBlank()) return ScreenshotCapture("Configure a receiver in Settings", null)
     val url = URL("http://${cleanHost(host)}:80/grab?format=jpg")
     val connection = (url.openConnection() as HttpURLConnection).apply {
         connectTimeout = 10000
@@ -142,6 +168,8 @@ private fun captureScreenshot(context: android.content.Context, host: String, us
         if (code !in 200..299) throw java.io.IOException("Receiver returned HTTP $code")
         val bytes = connection.inputStream.use { it.readBytes() }
         if (bytes.isEmpty()) throw java.io.IOException("Receiver returned an empty screenshot")
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw java.io.IOException("Receiver response is not a supported image")
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "dreambox_$stamp.jpg")
@@ -160,9 +188,9 @@ private fun captureScreenshot(context: android.content.Context, host: String, us
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             context.contentResolver.update(uri, values, null, null)
         }
-        "Saved to Pictures/DCC/dreambox_$stamp.jpg"
+        ScreenshotCapture("Saved to Pictures/DCC/dreambox_$stamp.jpg", bitmap)
     } catch (e: Exception) {
-        "Screenshot failed: ${e.message ?: "cannot capture screen"}"
+        ScreenshotCapture("Screenshot failed: ${e.message ?: "cannot capture screen"}", null)
     } finally {
         connection.disconnect()
     }
