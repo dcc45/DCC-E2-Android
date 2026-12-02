@@ -209,7 +209,7 @@ private fun fetchTunerReading(host: String, username: String, password: String):
 
     val responses = mutableListOf<String>()
     val failures = mutableListOf<String>()
-    listOf("/web/signal", "/web/getcurrent").forEach { path ->
+    listOf("/web/signal", "/web/status", "/web/getcurrent", "/api/statusinfo").forEach { path ->
         val connection = (URL("http://$cleanHost:80$path").openConnection() as HttpURLConnection).apply {
             connectTimeout = 7000; readTimeout = 10000; requestMethod = "GET"
             setRequestProperty("Accept", "application/xml, text/xml, application/json, */*")
@@ -232,13 +232,14 @@ private fun fetchTunerReading(host: String, username: String, password: String):
     val json = responses.firstNotNullOfOrNull { runCatching { JSONObject(it) }.getOrNull() }
     fun field(vararg names: String): String? = names.firstNotNullOfOrNull { name -> xmlTag(xml, name) ?: jsonValue(json, name) }
 
-    // Enigma2 images differ: some report relative SNR (0..100), others only report
-    // SNR dB in hundredths and AGC in raw 16-bit units. Prefer actual dB in the UI.
+    // OpenWebif images often return fields exactly as e2snrdb=8.50 dB,
+    // e2snr=53 %, e2agc=0 %. Preserve these percentage values (including zero).
+    val snrValue = field("e2snr", "snr")
     val snrPercent = field("e2snrrel", "snrrel", "snr_percent", "snrPercent", "e2snrpercent")?.toSignalPercent()
+        ?: snrValue?.takeIf { it.contains('%') }?.toSignalPercent()
     val snrDbField = field("e2snrdb", "snrdb", "snr_db", "snrDb")
-    val rawSnr = field("e2snr", "snr", "snrvalue")
-    val snrDb = snrDbField?.takeIf { it.toDoubleOrNull() != 0.0 }?.let(::formatDb)
-        ?: rawSnr?.toDoubleOrNull()?.takeIf { it in 0.0..30.0 }?.let { String.format(Locale.US, "%.1f", it) }
+    val snrDb = snrDbField?.let(::parseDb)
+        ?: snrValue?.takeUnless { it.contains('%') }?.let(::parseDb)
     val agc = field("e2agc", "e2agcrel", "e2agcpercent", "agc", "agcrel", "agc_percent", "agcPercent")?.toSignalPercent()
     val ber = field("e2ber", "ber")?.takeIf(String::isNotBlank)
     val result = TunerReading(snrPercent, snrDb, agc, ber)
@@ -269,7 +270,7 @@ private fun jsonValue(value: Any?, name: String): String? {
 private fun normalizeKey(value: String) = value.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
 
 private fun String.toSignalPercent(): Int? {
-    val number = trim().removeSuffix("%").toDoubleOrNull() ?: return null
+    val number = trim().replace("%", "").toDoubleOrNull() ?: return null
     return when {
         number in 0.0..100.0 -> number.toInt()
         number in 101.0..65535.0 -> (number * 100.0 / 65535.0).toInt().coerceIn(0, 100)
@@ -277,13 +278,18 @@ private fun String.toSignalPercent(): Int? {
     }
 }
 
-private fun formatDb(value: String): String {
-    val numeric = value.toDoubleOrNull() ?: return value
-    return String.format(Locale.US, "%.2f", if (numeric > 100) numeric / 100.0 else numeric)
+private fun parseDb(value: String): String? {
+    val number = Regex("[-+]?(?:\\d+\\.?\\d*|\\.\\d+)").find(value)?.value?.toDoubleOrNull() ?: return null
+    if (number == 0.0) return null
+    val db = if (number > 100) number / 100.0 else number
+    return String.format(Locale.US, "%.2f", db)
 }
 
+/** Match a named element directly; unlike a generic tag scan this finds children inside wrapper elements. */
 private fun xmlTag(xml: String, tag: String): String? {
-    val normalized = Regex("(?is)<([\\w:.-]+)(?:\\s[^>]*)?>(.*?)</\\1>")
-    return normalized.findAll(xml).firstOrNull { normalizeKey(it.groupValues[1].substringAfterLast(':')) == normalizeKey(tag) }
-        ?.groupValues?.get(2)?.trim()?.takeIf(String::isNotEmpty)
+    val escapedTag = Regex.escape(tag)
+    return Regex("(?is)<\\s*$escapedTag(?:\\s[^>]*)?\\s*>(.*?)</\\s*$escapedTag\\s*>")
+        .find(xml)?.groupValues?.get(1)?.trim()?.replace("&amp;", "&")?.replace("&lt;", "<")
+        ?.replace("&gt;", ">")?.replace("&quot;", "\"")?.replace("&apos;", "'")
+        ?.takeIf(String::isNotEmpty)
 }
