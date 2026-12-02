@@ -16,8 +16,7 @@ object EnigmaStream {
         require(cleanHost.isNotBlank()) { "Enter the receiver IP address or hostname" }
         require(port in 1..65535) { "Enter a valid receiver port" }
 
-        val currentUrl = "http://$cleanHost:$port/web/getcurrent"
-        val currentXml = requestText(currentUrl, username, password, "application/xml, text/xml, */*")
+        val currentXml = requestText("http://$cleanHost:$port/web/getcurrent", username, password)
         val reference = Regex("(?is)<e2servicereference[^>]*>(.*?)</e2servicereference>")
             .find(currentXml)?.groupValues?.get(1)?.trim()
             ?.replace("&amp;", "&")
@@ -35,8 +34,8 @@ object EnigmaStream {
         return resolvePlaylist(playlistUrl, username, password)
     }
 
-    private fun requestText(url: String, username: String, password: String, accept: String): String {
-        val connection = openConnection(url, username, password, accept)
+    private fun requestText(url: String, username: String, password: String): String {
+        val connection = openConnection(url, username, password, "application/xml, text/xml, */*")
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw IOException("Receiver returned HTTP $code")
@@ -46,11 +45,7 @@ object EnigmaStream {
         }
     }
 
-    /**
-     * Enigma2's .m3u endpoint is often a playlist, not a media container. Media3 does
-     * not play every WebIF M3U dialect, so resolve its first media entry ourselves.
-     * If WebIF redirects directly to the media server, keep that final URL instead.
-     */
+    /** WebIF M3U endpoints sometimes return plain-text playlists with a generic content type. */
     private fun resolvePlaylist(playlistUrl: String, username: String, password: String): String {
         val connection = openConnection(playlistUrl, username, password, "audio/x-mpegurl, application/vnd.apple.mpegurl, */*")
         try {
@@ -59,13 +54,15 @@ object EnigmaStream {
 
             val input = connection.inputStream
             val first = input.read()
-            if (first < 0) throw IOException("Receiver returned an empty stream playlist")
+            if (first < 0) throw IOException("Receiver returned an empty stream")
 
             val contentType = connection.contentType.orEmpty().lowercase()
-            if (first.toChar() != '#' && !contentType.contains("mpegurl") && !contentType.startsWith("text/")) {
-                // The endpoint redirected to a raw transport stream. Do not consume it.
-                return connection.url.toString()
-            }
+            // Enigma2 may send a URL playlist as text/plain or octet-stream. Detect its
+            // printable first byte instead of handing the .m3u container to ExoPlayer.
+            val looksLikePlaylist = first == '#'.code ||
+                (first in 0x20..0x7e && first != 0x47) ||
+                contentType.contains("mpegurl") || contentType.startsWith("text/")
+            if (!looksLikePlaylist) return connection.url.toString()
 
             val bytes = ByteArrayOutputStream()
             bytes.write(first)
@@ -75,7 +72,7 @@ object EnigmaStream {
                 if (count < 0) break
                 bytes.write(buffer, 0, count)
             }
-            val body = bytes.toString(Charsets.UTF_8.name())
+            val body = bytes.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
             val mediaEntry = body.lineSequence()
                 .map(String::trim)
                 .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
